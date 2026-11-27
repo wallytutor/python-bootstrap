@@ -14,8 +14,9 @@
 #
 # ============================================================================
 
-$env:UV_CACHE_DIR = "$PSScriptRoot/cache"
+$env:UV_CACHE_DIR = "$PSScriptRoot\cache"
 
+# ----------------------------------------------------------------------------
 @"
 [project]
 name = "pythonuv"
@@ -28,8 +29,6 @@ dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "pandas>=3.1.1",
-    # "scikit-image>=0.26.0",
-    # "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
 ]
 
@@ -37,21 +36,32 @@ dependencies = [
 dev = [
     "thonny>=5.0.1",
 ]
-"@ `
-    | Out-File -FilePath "$PSScriptRoot/pyproject.toml" -Encoding utf8
+"@ | Out-File -FilePath "$PSScriptRoot/pyproject.toml" -Encoding utf8
 
-"3.13" `
-    | Out-File -FilePath "$PSScriptRoot/.python-version" -Encoding utf8
-
+# ----------------------------------------------------------------------------
 @"
-`$env:IPYTHONDIR`       = "`$PSScriptRoot`\.ipython"
-`$env:JUPYTER_DATA_DIR` = "`$PSScriptRoot`\.jupyter"
-`$env:JUPYTER_PATH`     = "`$PSScriptRoot`\.jupyter"
+`$env:PATH`             = "`$PSScriptRoot\uv;" + `$env:Path
+`$env:UV_CACHE_DIR`     = "`$PSScriptRoot\cache"
+`$env:UV_PROJECT`       = "`$PSScriptRoot"
+`$env:IPYTHONDIR`       = "`$PSScriptRoot\.ipython"
+`$env:JUPYTER_DATA_DIR` = "`$PSScriptRoot\.jupyter"
+`$env:JUPYTER_PATH`     = "`$PSScriptRoot\.jupyter"
 
-./uv/uv run jupyter lab
-"@ `
-    | Out-File -FilePath "$PSScriptRoot/jupyter.ps1" -Encoding utf8
+function uv-add {
+    uv add --system-certs @args
+}
 
+function py {
+    uv run python @args
+}
+
+function jupyter {
+    uv run jupyter lab --no-browser ``
+        --ServerApp.token='' --ServerApp.password=''
+}
+"@ | Out-File -FilePath "$PSScriptRoot/activate.ps1" -Encoding utf8
+
+# ----------------------------------------------------------------------------
 function Install-Uv {
     Write-Host "Portable uv in Windows x64" -Foreground Cyan
 
@@ -89,6 +99,20 @@ function Install-Uv {
     }
 }
 
+# ----------------------------------------------------------------------------
 Install-Uv
 
 & ./uv/uv.exe sync --system-certs
+
+if (-not (Test-Path "$PSscriptRoot\.hasprofile")) {
+    if (-not (Test-Path $PROFILE)) {
+        New-Item -ItemType File -Path $PROFILE -Force | Out-Null
+    }
+
+    Add-Content -Path $PROFILE -Value @(
+        'Write-Host "> Activating user profile" -ForegroundColor green'
+        ". $PSScriptRoot\activate.ps1"
+    )
+
+    New-Item -ItemType File -Path "$PSscriptRoot\.hasprofile" -Force | Out-Null
+}

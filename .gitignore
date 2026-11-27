@@ -1,7 +1,8 @@
 # Generated files
-.python-version
+.hasprofile
 pyproject.toml
 uv.lock
+activate.ps1
 jupyter.ps1
 
 # Generated folders
