@@ -1,0 +1,11 @@
+{
+  "argv": [
+    "deno.exe",
+    "jupyter",
+    "--kernel",
+    "--conn",
+    "{connection_file}"
+  ],
+  "display_name": "Deno",
+  "language": "typescript"
+}

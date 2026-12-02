@@ -6,7 +6,15 @@ Initialize a minimalist development environment for Python.
 
 ## Usage
 
+Basic installation (append to user profile):
+
 ```bash
-# The -WithDeno flag is optional and self-explanatory:
+# The `-WithDeno` flag is optional and self-explanatory.
 .\bootstrap.ps1 -WithDeno
+```
+
+The `-NoProfile` flag prevents modifying $PROFILE:
+
+```bash
+.\bootstrap.ps1 -NoProfile -WithDeno
 ```

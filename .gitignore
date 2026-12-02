@@ -1,19 +1,23 @@
 # Generated files
 .hasprofile
-pyproject.toml
 uv.lock
-activate.ps1
-jupyter.ps1
 
 # Generated folders
 /.ipython/
-/.jupyter/
 /.venv/
 /bin/
 /cache/
+
+# Keep default deno kernel
+/.jupyter/runtime/
+/.jupyter/kernels/*
+!/.jupyter/kernels/deno
 
 # Checkpoints
 .ipynb_checkpoints/
 
 # Converted notebooks
 /notebooks/*.pdf
+
+# Any sandbox
+*sandbox*

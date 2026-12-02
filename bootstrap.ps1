@@ -16,62 +16,12 @@
 
 param (
     [switch]$WithDeno,
-    [switch]$Force
+    [switch]$NoProfile
 )
 
 # ----------------------------------------------------------------------------
-$env:DENO_INSTALL = "$PSScriptRoot\bin\deno"
-$env:UV_INSTALL   = "$PSScriptRoot\bin\uv"
-$env:DENO_DIR     = "$PSScriptRoot\cache\deno"
-$env:UV_CACHE_DIR = "$PSScriptRoot\cache\uv"
 
-# ----------------------------------------------------------------------------
-@"
-[project]
-name = "pythonuv"
-version = "0.1.0"
-description = "Add your description here"
-readme = "README.md"
-requires-python = ">=3.13"
-dependencies = [
-    "jupyterlab>=4.6.5",
-    "matplotlib>=3.11.2",
-    "numpy>=2.5.4",
-    "pandas>=3.1.1",
-    "scipy>=1.18.1",
-]
-
-[dependency-groups]
-dev = [
-    "thonny>=5.0.1",
-]
-"@ | Out-File -FilePath "$PSScriptRoot/pyproject.toml" -Encoding utf8
-
-# ----------------------------------------------------------------------------
-@"
-`$env:PATH             = "`$PSScriptRoot\bin\uv;" + `$env:Path
-`$env:PATH             = "`$PSScriptRoot\bin\deno;" + `$env:Path
-`$env:DENO_INSTALL     = "`$PSScriptRoot\deno"
-`$env:DENO_DIR         = "`$PSScriptRoot\cache\deno"
-`$env:UV_CACHE_DIR     = "`$PSScriptRoot\cache\uv"
-`$env:UV_PROJECT       = "`$PSScriptRoot"
-`$env:IPYTHONDIR       = "`$PSScriptRoot\.ipython"
-`$env:JUPYTER_DATA_DIR = "`$PSScriptRoot\.jupyter"
-`$env:JUPYTER_PATH     = "`$PSScriptRoot\.jupyter"
-
-function uv-add {
-    uv add --system-certs @args
-}
-
-function py {
-    uv run python @args
-}
-
-function jupyter {
-    uv run jupyter lab --no-browser ``
-        --ServerApp.token='' --ServerApp.password=''
-}
-"@ | Out-File -FilePath "$PSScriptRoot/activate.ps1" -Encoding utf8
+. "$PSScriptRoot\activate.ps1"
 
 # ----------------------------------------------------------------------------
 function Install-FromZip {
@@ -83,6 +33,9 @@ function Install-FromZip {
         [string]$targetExe
     )
     Write-Host "Portable $name in Windows x64" -Foreground Cyan
+
+    # Maybe in the future
+    # $zipFile = Join-Path $env:TEMP $zipFile
 
     if (!(Test-Path $targetDir)) {
         Write-Host "Application $name not found at $targetDir..." `
@@ -135,9 +88,15 @@ function Install-Deno {
 }
 
 function Sync-PostInstall {
-    & ./bin/uv/uv.exe sync --system-certs
+    & (Join-Path $env:UV_INSTALL 'uv.exe') sync --system-certs
 
-    if (-not (Test-Path "$PSscriptRoot\.hasprofile")) {
+    if ($NoProfile) {
+        Write-Host "Skipping profile automatic loading..." `
+            -Foreground Yellow
+    } elseif (Test-Path "$PSscriptRoot\.hasprofile") {
+        Write-Host "Profile already configured at $PROFILE" `
+            -Foreground Yellow
+    } else {
         if (-not (Test-Path $PROFILE)) {
             New-Item -ItemType File -Path $PROFILE -Force | Out-Null
         }
@@ -150,6 +109,7 @@ function Sync-PostInstall {
         New-Item -ItemType File -Path "$PSscriptRoot\.hasprofile" -Force | Out-Null
     }
 }
+
 # ----------------------------------------------------------------------------
 Install-Uv
 if ($WithDeno) { Install-Deno }
