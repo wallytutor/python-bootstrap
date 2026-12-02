@@ -9,8 +9,8 @@ jupyter.ps1
 /.ipython/
 /.jupyter/
 /.venv/
+/bin/
 /cache/
-/uv/
 
 # Checkpoints
 .ipynb_checkpoints/
