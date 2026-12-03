@@ -1,7 +1,8 @@
 ﻿# ----------------------------------------------------------------------------
 # deno configuration:
-$env:DENO_INSTALL = "$PSScriptRoot\bin\deno"
-$env:DENO_DIR     = "$PSScriptRoot\cache\deno"
+$env:DENO_INSTALL_ROOT = "$PSScriptRoot\bin\deno"
+$env:DENO_INSTALL      = "$PSScriptRoot\bin\deno"
+$env:DENO_DIR          = "$PSScriptRoot\cache\deno"
 
 # Corporate firewall by-pass
 $env:DENO_TLS_CA_STORE = 'system'
@@ -29,6 +30,7 @@ $env:JUPYTER_PATH     = "$PSScriptRoot\.jupyter"
 # append to path:
 $env:PATH = "$env:UV_INSTALL;" + $env:Path
 $env:PATH = "$env:DENO_INSTALL;" + $env:Path
+$env:PATH = "$env:DENO_INSTALL\bin;" + $env:Path
 
 # ----------------------------------------------------------------------------
 function uv-add {
