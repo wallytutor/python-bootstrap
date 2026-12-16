@@ -35,7 +35,7 @@ function Install-FromZip {
     Write-Host "Portable $name in Windows x64" -Foreground Cyan
 
     # Maybe in the future
-    # $zipFile = Join-Path $env:TEMP $zipFile
+    $zipFile = Join-Path $env:TEMP $zipFile
 
     if (!(Test-Path $targetDir)) {
         Write-Host "Application $name not found at $targetDir..." `
@@ -54,7 +54,18 @@ function Install-FromZip {
             Write-Host "Downloading $name failed, try again..." `
                 -Foreground Red
         } else {
-            Expand-Archive -Path $zipFile -DestinationPath $targetDir
+            try {
+                Expand-Archive -Path $zipFile -DestinationPath $targetDir
+            } catch {
+                Write-Host "Failed to extract $zipFile to $targetDir" `
+                    -Foreground Red
+
+                Write-Host "Please download/extract $urlFile manually" `
+                    -Foreground Red
+
+                Remove-Item -Force $zipFile
+                exit 1
+            }
         }
 
         # Test and delete:
@@ -111,6 +122,9 @@ function Sync-PostInstall {
 }
 
 # ----------------------------------------------------------------------------
+
+# TODO update and add a throw/catch logic here so that post-install is not
+# executed on fail, so we avoid precipitated exit.
 Install-Uv
 if ($WithDeno) { Install-Deno }
 Sync-PostInstall
