@@ -41,6 +41,10 @@ function py {
     uv run python @args
 }
 
+function ipy {
+    uv run ipython @args
+}
+
 function jlab {
     uv run jupyter lab --no-browser `
         --ServerApp.token='' --ServerApp.password='' `

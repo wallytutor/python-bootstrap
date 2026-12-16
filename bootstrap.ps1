@@ -1,130 +1,260 @@
-# ============================================================================
-# Script .....: bootstrap.ps1
-# Application : Portable installation of uv environment on Windows x64
-# Author .....: Walter Dal'Maz Silva
-#
-# Usage
-# =====
-#
-# - Adding packages
-#     ./uv --system-certs add <package>
-#
-# - Syncing the environment
-#     ./uv sync --system-certs
-#
-# ============================================================================
+<#
+.SYNOPSIS
+    Portable installation of a uv (and optionally Deno) environment on Windows x64.
 
+.DESCRIPTION
+    Bootstraps a self-contained Python development environment using uv,
+    configured via activate.ps1 so that binaries, caches, and Python runtimes
+    stay inside this directory. Compatible with Windows PowerShell 5.x.
+
+.PARAMETER WithDeno
+    Also download and install a portable copy of Deno.
+
+.PARAMETER NoProfile
+    Skip adding activate.ps1 to the current user's PowerShell $PROFILE.
+
+.PARAMETER UvVersion
+    Version of uv to install (default: 0.13.7).
+
+.PARAMETER DenoVersion
+    Version of Deno to install when -WithDeno is specified (default: 2.9.8).
+
+.EXAMPLE
+    .\bootstrap.ps1
+    Installs uv, syncs the environment, and registers activate.ps1 in $PROFILE.
+
+.EXAMPLE
+    .\bootstrap.ps1 -WithDeno -NoProfile
+    Installs uv and Deno, syncs the environment, and leaves $PROFILE untouched.
+
+.NOTES
+    Author: Walter Dal'Maz Silva
+
+    Common uv commands after activation:
+      - Adding packages : uv add --system-certs <package>
+      - Syncing env     : uv sync --system-certs
+#>
+
+#Requires -Version 5.0
+
+[CmdletBinding()]
 param (
     [switch]$WithDeno,
-    [switch]$NoProfile
+    [switch]$NoProfile,
+    [string]$UvVersion   = '0.13.7',
+    [string]$DenoVersion = '2.9.8'
 )
 
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+# ----------------------------------------------------------------------------
+# Helper functions
 # ----------------------------------------------------------------------------
 
-. "$PSScriptRoot\activate.ps1"
-
-# ----------------------------------------------------------------------------
-function Install-FromZip {
+function Invoke-FileDownload {
+    [CmdletBinding()]
     param (
-        [string]$name,
-        [string]$urlFile,
-        [string]$zipFile,
-        [string]$targetDir,
-        [string]$targetExe
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Url,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Destination
     )
-    Write-Host "Portable $name in Windows x64" -Foreground Cyan
 
-    # Maybe in the future
-    $zipFile = Join-Path $env:TEMP $zipFile
+    # PowerShell 5.1 defaults to TLS 1.0/1.1; enable TLS 1.2 without dropping
+    # any newer protocols already configured on the host.
+    [Net.ServicePointManager]::SecurityProtocol = (
+        [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    )
 
-    if (!(Test-Path $targetDir)) {
-        Write-Host "Application $name not found at $targetDir..." `
-            -Foreground Green
+    Write-Host "Downloading $Url..." -ForegroundColor Cyan
 
-        # Download if needed:
-        if (!(Test-Path $zipFile)) {
-            Start-BitsTransfer `
-                -Source $urlFile `
-                -Destination $zipFile `
-                -ErrorAction Stop
-        }
-
-        # Test and extract:
-        if (!(Test-Path $zipFile)) {
-            Write-Host "Downloading $name failed, try again..." `
-                -Foreground Red
-        } else {
-            try {
-                Expand-Archive -Path $zipFile -DestinationPath $targetDir
-            } catch {
-                Write-Host "Failed to extract $zipFile to $targetDir" `
-                    -Foreground Red
-
-                Write-Host "Please download/extract $urlFile manually" `
-                    -Foreground Red
-
-                Remove-Item -Force $zipFile
-                exit 1
-            }
-        }
-
-        # Test and delete:
-        if (!(Test-Path "$targetExe")) {
-            Write-Host "Expansion of $zipFile failed, try again..." `
-                -Foreground Red
-        } else {
-            Remove-Item -Force $zipFile
-        }
+    # Disabling the progress bar avoids a major Invoke-WebRequest slowdown in PS 5.1.
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -UseBasicParsing
+    } catch {
+        Remove-Item -LiteralPath $Destination -Force -ErrorAction SilentlyContinue
+        throw "Failed to download '$Url': $($_.Exception.Message)"
     }
+}
+
+function Install-FromZip {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Name,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Url,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ZipName,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$TargetDir,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$TargetExe
+    )
+
+    Write-Host "Portable $Name for Windows x64" -ForegroundColor Cyan
+
+    if (Test-Path -LiteralPath $TargetExe) {
+        Write-Host "$Name is already installed at $TargetExe" -ForegroundColor Green
+        return
+    }
+
+    Write-Host "$Name not found at $TargetExe; installing..." -ForegroundColor Green
+
+    $zipPath = Join-Path -Path $env:TEMP -ChildPath $ZipName
+
+    if (-not (Test-Path -LiteralPath $zipPath)) {
+        Invoke-FileDownload -Url $Url -Destination $zipPath
+    }
+
+    if (-not (Test-Path -LiteralPath $zipPath)) {
+        throw "Download of $Name completed, but archive was not found at '$zipPath'."
+    }
+
+    try {
+        Write-Host "Extracting $zipPath to $TargetDir..." -ForegroundColor Cyan
+        Expand-Archive -LiteralPath $zipPath -DestinationPath $TargetDir -Force
+    } catch {
+        Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+        throw "Failed to extract '$zipPath' to '$TargetDir'. Please download/extract '$Url' manually. Details: $($_.Exception.Message)"
+    }
+
+    if (-not (Test-Path -LiteralPath $TargetExe)) {
+        throw "Extraction succeeded, but expected executable '$TargetExe' was not found."
+    }
+
+    Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
 }
 
 function Install-Uv {
-    # Path to the version to download:
-    $releases="https://releases.astral.sh/github/uv/releases/download"
-    $zipFile="uv-x86_64-pc-windows-msvc.zip"
-    $urlFile="$releases/0.13.7/$zipFile"
-    $targetDir="$env:UV_INSTALL"
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Version
+    )
 
-    Install-FromZip "uv" $urlFile $zipFile $targetDir "$targetDir\uv.exe"
+    if ([string]::IsNullOrWhiteSpace($env:UV_INSTALL)) {
+        throw 'Environment variable UV_INSTALL is not set. Check activate.ps1.'
+    }
+
+    $zipName = 'uv-x86_64-pc-windows-msvc.zip'
+    $params = @{
+        Name      = 'uv'
+        Url       = "https://releases.astral.sh/github/uv/releases/download/$Version/$zipName"
+        ZipName   = $zipName
+        TargetDir = $env:UV_INSTALL
+        TargetExe = (Join-Path -Path $env:UV_INSTALL -ChildPath 'uv.exe')
+    }
+
+    Install-FromZip @params
 }
 
 function Install-Deno {
-    # Path to the version to download:
-    $releases="https://github.com/denoland/deno/releases/download"
-    $zipFile="deno-x86_64-pc-windows-msvc.zip"
-    $urlFile="$releases/v2.9.8/$zipFile"
-    $targetDir="$env:DENO_INSTALL"
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Version
+    )
 
-    Install-FromZip "deno" $urlFile $zipFile $targetDir "$targetDir\deno.exe"
+    if ([string]::IsNullOrWhiteSpace($env:DENO_INSTALL)) {
+        throw 'Environment variable DENO_INSTALL is not set. Check activate.ps1.'
+    }
+
+    $zipName = 'deno-x86_64-pc-windows-msvc.zip'
+    $params = @{
+        Name      = 'deno'
+        Url       = "https://github.com/denoland/deno/releases/download/v$Version/$zipName"
+        ZipName   = $zipName
+        TargetDir = $env:DENO_INSTALL
+        TargetExe = (Join-Path -Path $env:DENO_INSTALL -ChildPath 'deno.exe')
+    }
+
+    Install-FromZip @params
+}
+
+function Register-UserProfile {
+    [CmdletBinding()]
+    param ()
+
+    if ($NoProfile) {
+        Write-Host 'Skipping automatic profile registration (-NoProfile).' -ForegroundColor Yellow
+        return
+    }
+
+    $activateScript = Join-Path -Path $PSScriptRoot -ChildPath 'activate.ps1'
+
+    if ((Test-Path -LiteralPath $PROFILE) -and
+        (Select-String -LiteralPath $PROFILE -SimpleMatch $activateScript -Quiet)) {
+        Write-Host "Profile already configured at $PROFILE" -ForegroundColor Yellow
+        return
+    }
+
+    if (-not (Test-Path -LiteralPath $PROFILE)) {
+        New-Item -ItemType File -Path $PROFILE -Force | Out-Null
+    }
+
+    $escapedPath = $activateScript -replace "'", "''"
+    Add-Content -LiteralPath $PROFILE -Value @(
+        ''
+        "Write-Host '> Activating user profile' -ForegroundColor Green"
+        ". '$escapedPath'"
+    )
+
+    Write-Host "Registered activation script in $PROFILE" -ForegroundColor Green
 }
 
 function Sync-PostInstall {
-    & (Join-Path $env:UV_INSTALL 'uv.exe') sync --system-certs
+    [CmdletBinding()]
+    param ()
 
-    if ($NoProfile) {
-        Write-Host "Skipping profile automatic loading..." `
-            -Foreground Yellow
-    } elseif (Test-Path "$PSscriptRoot\.hasprofile") {
-        Write-Host "Profile already configured at $PROFILE" `
-            -Foreground Yellow
-    } else {
-        if (-not (Test-Path $PROFILE)) {
-            New-Item -ItemType File -Path $PROFILE -Force | Out-Null
-        }
+    $uvExe = Join-Path -Path $env:UV_INSTALL -ChildPath 'uv.exe'
 
-        Add-Content -Path $PROFILE -Value @(
-            'Write-Host "> Activating user profile" -ForegroundColor green'
-            ". $PSScriptRoot\activate.ps1"
-        )
-
-        New-Item -ItemType File -Path "$PSscriptRoot\.hasprofile" -Force | Out-Null
+    Write-Host 'Syncing Python environment with uv...' -ForegroundColor Cyan
+    & $uvExe sync --system-certs
+    if ($LASTEXITCODE -ne 0) {
+        throw "uv sync failed with exit code $LASTEXITCODE."
     }
+
+    Register-UserProfile
 }
 
 # ----------------------------------------------------------------------------
+# Main execution
+# ----------------------------------------------------------------------------
 
-# TODO update and add a throw/catch logic here so that post-install is not
-# executed on fail, so we avoid precipitated exit.
-Install-Uv
-if ($WithDeno) { Install-Deno }
-Sync-PostInstall
+try {
+    $activatePath = Join-Path -Path $PSScriptRoot -ChildPath 'activate.ps1'
+    if (-not (Test-Path -LiteralPath $activatePath)) {
+        throw "Required script not found: '$activatePath'"
+    }
+
+    . $activatePath
+
+    Install-Uv -Version $UvVersion
+    if ($WithDeno) {
+        Install-Deno -Version $DenoVersion
+    }
+
+    Sync-PostInstall
+
+    Write-Host 'Bootstrap completed successfully.' -ForegroundColor Green
+} catch {
+    Write-Host "Bootstrap failed: $($_.Exception.Message)" -ForegroundColor Red
+    exit 1
+}
