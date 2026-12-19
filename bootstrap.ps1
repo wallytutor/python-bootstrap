@@ -40,6 +40,9 @@
 .PARAMETER VsCodeVersion
     Version of VS Code when -WithVsCode is set (default: 1.151.1).
 
+.PARAMETER RepoUrl
+    GitHub repository URL used to initialize .git when missing.
+
 .EXAMPLE
     .\bootstrap.ps1
     Installs uv, syncs the env, and registers activate.ps1 in $PROFILE.
@@ -70,7 +73,10 @@ param (
     [string]$DenoVersion   = '2.9.8',
     [string]$NimVersion    = '2.2.12',
     [string]$ZigVersion    = '0.17.1',
-    [string]$VsCodeVersion = '1.151.1'
+    [string]$VsCodeVersion = '1.151.1',
+    [string]$RepoUrl       = (
+        'https://github.com/wallytutor/python-bootstrap.git'
+    )
 )
 
 Set-StrictMode -Version Latest
@@ -375,6 +381,63 @@ function Install-Git {
     [void](Install-FromZip @params)
 }
 
+function Initialize-GitRepository {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Url
+    )
+
+    $gitDir = Join-Path -Path $PSScriptRoot -ChildPath '.git'
+    if (Test-Path -LiteralPath $gitDir) {
+        return
+    }
+
+    $gitExe = Join-Path -Path $env:GIT_INSTALL -ChildPath 'cmd\git.exe'
+    if (-not (Test-Path -LiteralPath $gitExe)) {
+        return
+    }
+
+    Write-Host "No .git found; initializing repo from $Url..." `
+        -ForegroundColor Cyan
+
+    $tmpDir = Join-Path -Path $PSScriptRoot -ChildPath '.git-clone.tmp'
+    Remove-Item -LiteralPath $tmpDir -Recurse -Force `
+        -ErrorAction SilentlyContinue
+
+    try {
+        & $gitExe -c http.sslBackend=schannel clone `
+            --no-checkout $Url $tmpDir
+        if ($LASTEXITCODE -ne 0) {
+            throw "git clone failed with exit code $LASTEXITCODE."
+        }
+
+        $clonedGit = Join-Path -Path $tmpDir -ChildPath '.git'
+        Move-Item -LiteralPath $clonedGit -Destination $gitDir
+
+        & $gitExe -C $PSScriptRoot reset --mixed HEAD | Out-Null
+
+        $tracked = & $gitExe -C $PSScriptRoot ls-files
+        foreach ($relPath in $tracked) {
+            $fullPath = Join-Path -Path $PSScriptRoot -ChildPath $relPath
+            if (-not (Test-Path -LiteralPath $fullPath)) {
+                & $gitExe -C $PSScriptRoot checkout HEAD -- $relPath
+            }
+        }
+
+        Write-Host "Initialized Git repository at $PSScriptRoot" `
+            -ForegroundColor Green
+    } catch {
+        Write-Host "Could not initialize .git: $($_.Exception.Message)" `
+            -ForegroundColor Yellow
+        Write-Host "  Repo URL: $Url" -ForegroundColor Yellow
+    } finally {
+        Remove-Item -LiteralPath $tmpDir -Recurse -Force `
+            -ErrorAction SilentlyContinue
+    }
+}
+
 function Install-Nim {
     [CmdletBinding()]
     param (
@@ -658,6 +721,8 @@ try {
 
     Install-Uv -Version $UvVersion
     Install-Git -Version $GitVersion
+    Initialize-GitRepository -Url $RepoUrl
+
     if ($WithDeno) {
         Install-Deno -Version $DenoVersion
     }
