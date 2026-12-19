@@ -656,6 +656,44 @@ function Set-VsCodeProfile {
         -ForegroundColor Green
 }
 
+function Get-UserProfilePath {
+    [CmdletBinding()]
+    param ()
+
+    $profileVar = Get-Variable -Name PROFILE -ErrorAction SilentlyContinue
+    if ($null -ne $profileVar) {
+        $profilePath = [string]$profileVar.Value
+        if (-not [string]::IsNullOrWhiteSpace($profilePath)) {
+            return $profilePath
+        }
+    }
+
+    $docsDir = [Environment]::GetFolderPath('MyDocuments')
+    if ([string]::IsNullOrWhiteSpace($docsDir)) {
+        $realUserProfile = $env:ORIGINAL_USERPROFILE
+        if ([string]::IsNullOrWhiteSpace($realUserProfile)) {
+            $realUserProfile = $env:USERPROFILE
+        }
+        if (-not [string]::IsNullOrWhiteSpace($realUserProfile)) {
+            $docsDir = Join-Path -Path $realUserProfile -ChildPath 'Documents'
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($docsDir)) {
+        return $null
+    }
+
+    if ($PSVersionTable.PSVersion.Major -ge 6) {
+        $psFolder = 'PowerShell'
+    } else {
+        $psFolder = 'WindowsPowerShell'
+    }
+
+    $relPath = Join-Path -Path $psFolder `
+        -ChildPath 'Microsoft.PowerShell_profile.ps1'
+    return (Join-Path -Path $docsDir -ChildPath $relPath)
+}
+
 function Register-UserProfile {
     [CmdletBinding()]
     param ()
@@ -666,29 +704,37 @@ function Register-UserProfile {
         return
     }
 
+    $profilePath = Get-UserProfilePath
+    if ([string]::IsNullOrWhiteSpace($profilePath)) {
+        Write-Host (
+            'Skipping profile registration: could not resolve $PROFILE path.'
+        ) -ForegroundColor Yellow
+        return
+    }
+
     $activateScript = Join-Path -Path $PSScriptRoot -ChildPath 'activate.ps1'
 
-    $hasProfile = Test-Path -LiteralPath $PROFILE
+    $hasProfile = Test-Path -LiteralPath $profilePath
     if ($hasProfile -and
-        (Select-String -LiteralPath $PROFILE `
+        (Select-String -LiteralPath $profilePath `
             -SimpleMatch $activateScript -Quiet)) {
-        Write-Host "Profile already configured at $PROFILE" `
+        Write-Host "Profile already configured at $profilePath" `
             -ForegroundColor Yellow
         return
     }
 
     if (-not $hasProfile) {
-        New-Item -ItemType File -Path $PROFILE -Force | Out-Null
+        New-Item -ItemType File -Path $profilePath -Force | Out-Null
     }
 
     $escapedPath = $activateScript -replace "'", "''"
-    Add-Content -LiteralPath $PROFILE -Value @(
+    Add-Content -LiteralPath $profilePath -Value @(
         ''
         "Write-Host '> Activating user profile' -ForegroundColor Green"
         ". '$escapedPath'"
     )
 
-    Write-Host "Registered activation script in $PROFILE" `
+    Write-Host "Registered activation script in $profilePath" `
         -ForegroundColor Green
 }
 

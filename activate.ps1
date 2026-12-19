@@ -1,4 +1,55 @@
 # ----------------------------------------------------------------------------
+# portable user profile and AppData isolation:
+if ([string]::IsNullOrWhiteSpace($env:ORIGINAL_USERPROFILE) -and
+    -not [string]::IsNullOrWhiteSpace($env:USERPROFILE)) {
+    $env:ORIGINAL_USERPROFILE = $env:USERPROFILE
+}
+
+$portableHome         = "$PSScriptRoot\cache\home"
+$portableAppData      = "$portableHome\AppData\Roaming"
+$portableLocalAppData = "$portableHome\AppData\Local"
+$portableTemp         = "$portableLocalAppData\Temp"
+
+foreach ($dir in @(
+    $portableHome,
+    $portableAppData,
+    $portableLocalAppData,
+    $portableTemp
+)) {
+    if (-not (Test-Path -LiteralPath $dir)) {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    }
+}
+
+$env:USERPROFILE  = $portableHome
+$env:HOME         = $portableHome
+$env:APPDATA      = $portableAppData
+$env:LOCALAPPDATA = $portableLocalAppData
+$env:TEMP         = $portableTemp
+$env:TMP          = $portableTemp
+
+if ($portableHome -match '^([A-Za-z]:)(.+)$') {
+    $env:HOMEDRIVE = $Matches[1]
+    $env:HOMEPATH  = $Matches[2]
+}
+
+$env:XDG_CONFIG_HOME = "$portableHome\.config"
+$env:XDG_DATA_HOME   = "$portableHome\.local\share"
+$env:XDG_CACHE_HOME  = "$portableHome\.cache"
+$env:XDG_STATE_HOME  = "$portableHome\.local\state"
+
+Set-Variable -Name HOME -Value $portableHome -Force
+(Get-PSProvider -PSProvider FileSystem).Home = $portableHome
+
+Remove-Variable -Name @(
+    'portableHome',
+    'portableAppData',
+    'portableLocalAppData',
+    'portableTemp',
+    'dir'
+) -ErrorAction SilentlyContinue
+
+# ----------------------------------------------------------------------------
 # deno configuration:
 $env:DENO_INSTALL_ROOT = "$PSScriptRoot\bin\deno"
 $env:DENO_INSTALL      = "$PSScriptRoot\bin\deno"
