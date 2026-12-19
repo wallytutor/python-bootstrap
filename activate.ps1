@@ -1,4 +1,4 @@
-﻿# ----------------------------------------------------------------------------
+# ----------------------------------------------------------------------------
 # deno configuration:
 $env:DENO_INSTALL_ROOT = "$PSScriptRoot\bin\deno"
 $env:DENO_INSTALL      = "$PSScriptRoot\bin\deno"
@@ -6,6 +6,10 @@ $env:DENO_DIR          = "$PSScriptRoot\cache\deno"
 
 # Corporate firewall by-pass
 $env:DENO_TLS_CA_STORE = 'system'
+
+# ----------------------------------------------------------------------------
+# git configuration:
+$env:GIT_INSTALL = "$PSScriptRoot\bin\git"
 
 # ----------------------------------------------------------------------------
 # uv configuration:
@@ -21,6 +25,22 @@ $env:UV_TOOL_DIR     = "$env:UV_CACHE_DIR\tools"
 $env:UV_TOOL_BIN_DIR = "$env:UV_CACHE_DIR\bin"
 
 # ----------------------------------------------------------------------------
+# nim configuration:
+$env:NIM_INSTALL = "$PSScriptRoot\bin\nim"
+$env:NIMBLE_DIR  = "$PSScriptRoot\cache\nimble"
+
+# ----------------------------------------------------------------------------
+# zig configuration:
+$env:ZIG_INSTALL          = "$PSScriptRoot\bin\zig"
+$env:ZIG_GLOBAL_CACHE_DIR = "$PSScriptRoot\cache\zig"
+
+# Expose zig cc / zig c++ as C/C++ compiler when Zig is installed
+if (Test-Path -LiteralPath "$env:ZIG_INSTALL\zigcc.cmd") {
+    $env:CC  = "$env:ZIG_INSTALL\zigcc.cmd"
+    $env:CXX = "$env:ZIG_INSTALL\zigcxx.cmd"
+}
+
+# ----------------------------------------------------------------------------
 # jupyter/ipython:
 $env:IPYTHONDIR       = "$PSScriptRoot\.ipython"
 $env:JUPYTER_DATA_DIR = "$PSScriptRoot\.jupyter"
@@ -29,8 +49,12 @@ $env:JUPYTER_PATH     = "$PSScriptRoot\.jupyter"
 # ----------------------------------------------------------------------------
 # append to path:
 $env:PATH = "$env:UV_INSTALL;" + $env:Path
+$env:PATH = "$env:GIT_INSTALL\cmd;" + $env:Path
 $env:PATH = "$env:DENO_INSTALL;" + $env:Path
 $env:PATH = "$env:DENO_INSTALL\bin;" + $env:Path
+$env:PATH = "$env:NIM_INSTALL\bin;" + $env:Path
+$env:PATH = "$env:NIMBLE_DIR\bin;" + $env:Path
+$env:PATH = "$env:ZIG_INSTALL;" + $env:Path
 
 # ----------------------------------------------------------------------------
 function uv-add {
