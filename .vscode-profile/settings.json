@@ -2,5 +2,6 @@
     "workbench.startupEditor": "none",
     "editor.minimap.enabled": false,
     "extensions.ignoreRecommendations": true,
-    "terminal.integrated.initialHint": false
+    "terminal.integrated.initialHint": false,
+    "git.confirmSync": false
 }
