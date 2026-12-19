@@ -13,6 +13,13 @@ uv.lock
 /.jupyter/kernels/*
 !/.jupyter/kernels/deno
 
+# Keep version-controlled VS Code user profile config only
+/.vscode-profile/*
+!/.vscode-profile/settings.json
+!/.vscode-profile/keybindings.json
+!/.vscode-profile/snippets/
+!/.vscode-profile/profiles/
+
 # Checkpoints
 .ipynb_checkpoints/
 

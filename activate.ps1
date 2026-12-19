@@ -41,6 +41,14 @@ if (Test-Path -LiteralPath "$env:ZIG_INSTALL\zigcc.cmd") {
 }
 
 # ----------------------------------------------------------------------------
+# vscode configuration:
+$env:VSCODE_INSTALL    = "$PSScriptRoot\bin\vscode"
+$env:VSCODE_PORTABLE   = "$PSScriptRoot\cache\vscode"
+$env:VSCODE_APPDATA    = "$PSScriptRoot\cache\vscode"
+$env:VSCODE_EXTENSIONS = "$PSScriptRoot\cache\vscode\extensions"
+$env:VSCODE_PROFILE    = "$PSScriptRoot\.vscode-profile"
+
+# ----------------------------------------------------------------------------
 # jupyter/ipython:
 $env:IPYTHONDIR       = "$PSScriptRoot\.ipython"
 $env:JUPYTER_DATA_DIR = "$PSScriptRoot\.jupyter"
@@ -55,6 +63,7 @@ $env:PATH = "$env:DENO_INSTALL\bin;" + $env:Path
 $env:PATH = "$env:NIM_INSTALL\bin;" + $env:Path
 $env:PATH = "$env:NIMBLE_DIR\bin;" + $env:Path
 $env:PATH = "$env:ZIG_INSTALL;" + $env:Path
+$env:PATH = "$env:VSCODE_INSTALL\bin;" + $env:Path
 
 # ----------------------------------------------------------------------------
 function uv-add {

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Portable uv + Git (and optional Deno / Nim / Zig) on Windows x64.
+    Portable uv + Git (and optional Deno / Nim / Zig / VS Code).
 
 .DESCRIPTION
     Bootstraps a self-contained Python development environment using uv
@@ -15,6 +15,9 @@
 
 .PARAMETER WithZig
     Also download and install a portable copy of Zig (and zig cc).
+
+.PARAMETER WithVsCode
+    Also download and install a portable copy of Visual Studio Code.
 
 .PARAMETER NoProfile
     Skip adding activate.ps1 to the current user's PowerShell $PROFILE.
@@ -33,6 +36,9 @@
 
 .PARAMETER ZigVersion
     Version of Zig when -WithZig is specified (default: 0.17.1).
+
+.PARAMETER VsCodeVersion
+    Version of VS Code when -WithVsCode is set (default: 1.151.1).
 
 .EXAMPLE
     .\bootstrap.ps1
@@ -57,12 +63,14 @@ param (
     [switch]$WithDeno,
     [switch]$WithNim,
     [switch]$WithZig,
+    [switch]$WithVsCode,
     [switch]$NoProfile,
-    [string]$UvVersion   = '0.13.7',
-    [string]$GitVersion  = '2.56.1.2',
-    [string]$DenoVersion = '2.9.8',
-    [string]$NimVersion  = '2.2.12',
-    [string]$ZigVersion  = '0.17.1'
+    [string]$UvVersion     = '0.13.7',
+    [string]$GitVersion    = '2.56.1.2',
+    [string]$DenoVersion   = '2.9.8',
+    [string]$NimVersion    = '2.2.12',
+    [string]$ZigVersion    = '0.17.1',
+    [string]$VsCodeVersion = '1.151.1'
 )
 
 Set-StrictMode -Version Latest
@@ -513,6 +521,78 @@ function Install-Deno {
     [void](Install-FromZip @params)
 }
 
+function Install-VsCode {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Version
+    )
+
+    if ([string]::IsNullOrWhiteSpace($env:VSCODE_INSTALL)) {
+        throw 'VSCODE_INSTALL is not set. Check activate.ps1.'
+    }
+
+    if ([string]::IsNullOrWhiteSpace($env:VSCODE_PORTABLE)) {
+        throw 'VSCODE_PORTABLE is not set. Check activate.ps1.'
+    }
+
+    if ([string]::IsNullOrWhiteSpace($env:VSCODE_PROFILE)) {
+        throw 'VSCODE_PROFILE is not set. Check activate.ps1.'
+    }
+
+    $baseUrl = 'https://update.code.visualstudio.com'
+    $zipName = "VSCode-win32-x64-$Version.zip"
+    $exePath = Join-Path -Path $env:VSCODE_INSTALL -ChildPath 'Code.exe'
+    $params = @{
+        Name      = 'vscode'
+        Url       = "$baseUrl/$Version/win32-x64-archive/stable"
+        ZipName   = $zipName
+        TargetDir = $env:VSCODE_INSTALL
+        TargetExe = $exePath
+    }
+
+    $installed = Install-FromZip @params
+    if ($installed) {
+        Set-VsCodeProfile
+    }
+}
+
+function Set-VsCodeProfile {
+    [CmdletBinding()]
+    param ()
+
+    if (-not (Test-Path -LiteralPath $env:VSCODE_PROFILE)) {
+        New-Item -ItemType Directory -Path $env:VSCODE_PROFILE -Force |
+            Out-Null
+    }
+
+    $userDataDir = Join-Path -Path $env:VSCODE_PORTABLE `
+        -ChildPath 'user-data'
+    if (-not (Test-Path -LiteralPath $userDataDir)) {
+        New-Item -ItemType Directory -Path $userDataDir -Force | Out-Null
+    }
+
+    $userDir = Join-Path -Path $userDataDir -ChildPath 'User'
+    if (Test-Path -LiteralPath $userDir) {
+        $item = Get-Item -LiteralPath $userDir -Force
+        $isLink = ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+        if ($isLink) {
+            Write-Host "VS Code profile already linked to $env:VSCODE_PROFILE" `
+                -ForegroundColor Green
+        } else {
+            Write-Host "VS Code User dir exists at $userDir (not linked)." `
+                -ForegroundColor Yellow
+        }
+        return
+    }
+
+    New-Item -ItemType Junction -Path $userDir `
+        -Target $env:VSCODE_PROFILE | Out-Null
+    Write-Host "Linked VS Code profile $userDir -> $env:VSCODE_PROFILE" `
+        -ForegroundColor Green
+}
+
 function Register-UserProfile {
     [CmdletBinding()]
     param ()
@@ -589,6 +669,9 @@ try {
     }
     if ($WithNim -or $WithZig) {
         Set-NimZigCc
+    }
+    if ($WithVsCode) {
+        Install-VsCode -Version $VsCodeVersion
     }
 
     if ($script:ManualDownloads.Count -gt 0) {
