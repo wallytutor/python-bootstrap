@@ -750,6 +750,14 @@ function Sync-PostInstall {
         throw "uv sync failed with exit code $LASTEXITCODE."
     }
 
+    if ($WithNim) {
+        Write-Host 'Installing Nim Language Server...' -ForegroundColor Cyan
+        & nimble install -g nimlangserver
+        if ($LASTEXITCODE -ne 0) {
+            throw "nimble failed to install nls with exit code $LASTEXITCODE."
+        }
+    }
+
     Register-UserProfile
 }
 
