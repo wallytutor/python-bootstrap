@@ -3,6 +3,7 @@
     // workbench
     // -----------------------------------------------------------------------
     "workbench.editor.pinnedTabSizing": "compact",
+    "workbench.secondarySideBar.showLabels": false,
     "workbench.startupEditor": "none",
     "workbench.tree.indent": 24,
 
