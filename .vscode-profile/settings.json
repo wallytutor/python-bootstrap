@@ -1,8 +1,17 @@
 {
     // -----------------------------------------------------------------------
+    // UI Sizing tweak (keep together as interdependent)
+    // -----------------------------------------------------------------------
+    "window.zoomLevel": -1.2,
+    "editor.fontSize": 18,
+    "terminal.integrated.fontSize": 16,
+    "editor.mouseWheelZoom": true,
+
+    // -----------------------------------------------------------------------
     // workbench
     // -----------------------------------------------------------------------
     "workbench.editor.pinnedTabSizing": "compact",
+    "workbench.panel.showLabels": false,
     "workbench.secondarySideBar.showLabels": false,
     "workbench.startupEditor": "none",
     "workbench.tree.indent": 24,
