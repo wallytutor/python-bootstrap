@@ -12,6 +12,7 @@
 
 .PARAMETER WithNim
     Also download and install a portable copy of Nim (and Nimble).
+    Automatically enables -WithZig (used as Nim's C/C++ compiler).
 
 .PARAMETER WithZig
     Also download and install a portable copy of Zig (and zig cc).
@@ -32,10 +33,10 @@
     Version of Deno when -WithDeno is specified (default: 2.9.8).
 
 .PARAMETER NimVersion
-    Version of Nim when -WithNim is specified (default: 2.2.12).
+    Version of Nim when -WithNim is specified (default: 2.4.4).
 
 .PARAMETER ZigVersion
-    Version of Zig when -WithZig is specified (default: 0.17.1).
+    Version of Zig when -WithZig or -WithNim is specified (default: 0.17.1).
 
 .PARAMETER VsCodeVersion
     Version of VS Code when -WithVsCode is set (default: 1.151.1).
@@ -48,8 +49,8 @@
     Installs uv, syncs the env, and registers activate.ps1 in $PROFILE.
 
 .EXAMPLE
-    .\bootstrap.ps1 -WithNim -WithZig -NoProfile
-    Installs uv, Nim, and Zig without modifying $PROFILE.
+    .\bootstrap.ps1 -WithNim -NoProfile
+    Installs uv, Nim, and Zig (implied) without modifying $PROFILE.
 
 .NOTES
     Author: Walter Dal'Maz Silva
@@ -71,7 +72,7 @@ param (
     [string]$UvVersion     = '0.13.7',
     [string]$GitVersion    = '2.56.1.2',
     [string]$DenoVersion   = '2.9.8',
-    [string]$NimVersion    = '2.2.12',
+    [string]$NimVersion    = '2.4.4',
     [string]$ZigVersion    = '0.17.1',
     [string]$VsCodeVersion = '1.151.1',
     [string]$RepoUrl       = (
@@ -189,6 +190,28 @@ function Invoke-FileDownload {
     }
 }
 
+function Expand-ZipArchive {
+    [CmdletBinding()]
+    param (
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$ZipPath,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$DestinationPath
+    )
+
+    # Use .NET ZipFile directly instead of Expand-Archive, which breaks in
+    # Windows PowerShell 5.1 when PowerShell 7's Archive module is on
+    # PSModulePath (3-arg ExtractToDirectory does not exist in .NET 4.x).
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory(
+        $ZipPath,
+        $DestinationPath
+    )
+}
+
 function Install-FromZip {
     [CmdletBinding()]
     param (
@@ -262,38 +285,37 @@ function Install-FromZip {
         Write-Host "Extracting $zipPath to $TargetDir..." `
             -ForegroundColor Cyan
 
-        if ([string]::IsNullOrWhiteSpace($RootFolder)) {
-            Expand-Archive -LiteralPath $zipPath `
-                -DestinationPath $TargetDir -Force
-        } else {
-            $parentDir = Split-Path -Path $TargetDir -Parent
-            if (-not (Test-Path -LiteralPath $parentDir)) {
-                New-Item -ItemType Directory -Path $parentDir -Force |
-                    Out-Null
-            }
+        $parentDir = Split-Path -Path $TargetDir -Parent
+        if (-not (Test-Path -LiteralPath $parentDir)) {
+            New-Item -ItemType Directory -Path $parentDir -Force |
+                Out-Null
+        }
 
-            $stagingDir = "$TargetDir.tmp"
-            Remove-Item -LiteralPath $stagingDir -Recurse -Force `
-                -ErrorAction SilentlyContinue
-            try {
-                Expand-Archive -LiteralPath $zipPath `
-                    -DestinationPath $stagingDir -Force
-                $extractedRoot = Join-Path -Path $stagingDir `
+        $stagingDir = "$TargetDir.tmp"
+        Remove-Item -LiteralPath $stagingDir -Recurse -Force `
+            -ErrorAction SilentlyContinue
+        try {
+            Expand-ZipArchive -ZipPath $zipPath -DestinationPath $stagingDir
+
+            if ([string]::IsNullOrWhiteSpace($RootFolder)) {
+                $sourceDir = $stagingDir
+            } else {
+                $sourceDir = Join-Path -Path $stagingDir `
                     -ChildPath $RootFolder
-                if (-not (Test-Path -LiteralPath $extractedRoot)) {
+                if (-not (Test-Path -LiteralPath $sourceDir)) {
                     $msg = "Root folder '$RootFolder' not found in archive."
                     throw $msg
                 }
-
-                if (Test-Path -LiteralPath $TargetDir) {
-                    Remove-Item -LiteralPath $TargetDir -Recurse -Force
-                }
-
-                Move-Item -LiteralPath $extractedRoot -Destination $TargetDir
-            } finally {
-                Remove-Item -LiteralPath $stagingDir -Recurse -Force `
-                    -ErrorAction SilentlyContinue
             }
+
+            if (Test-Path -LiteralPath $TargetDir) {
+                Remove-Item -LiteralPath $TargetDir -Recurse -Force
+            }
+
+            Move-Item -LiteralPath $sourceDir -Destination $TargetDir
+        } finally {
+            Remove-Item -LiteralPath $stagingDir -Recurse -Force `
+                -ErrorAction SilentlyContinue
         }
     } catch {
         Remove-Item -LiteralPath $zipPath -Force `
@@ -738,6 +760,31 @@ function Register-UserProfile {
         -ForegroundColor Green
 }
 
+function Install-NimLangServer {
+    [CmdletBinding()]
+    param ()
+
+    $nlsBin = Join-Path -Path $env:NIMBLE_DIR `
+        -ChildPath 'bin\nimlangserver.cmd'
+    if (Test-Path -LiteralPath $nlsBin) {
+        Write-Host "Nim Language Server is already installed at $nlsBin" `
+            -ForegroundColor Green
+        return
+    }
+
+    $nimExe    = Join-Path -Path $env:NIM_INSTALL -ChildPath 'bin\nim.exe'
+    $nimbleExe = Join-Path -Path $env:NIM_INSTALL -ChildPath 'bin\nimble.exe'
+
+    Write-Host 'Installing Nim Language Server...' -ForegroundColor Cyan
+    & $nimbleExe -y --useSystemNim `
+        "--nim:$nimExe" `
+        "--nimbleDir:$env:NIMBLE_DIR" `
+        install nimlangserver
+    if ($LASTEXITCODE -ne 0) {
+        throw "nimble failed to install nls with exit code $LASTEXITCODE."
+    }
+}
+
 function Sync-PostInstall {
     [CmdletBinding()]
     param ()
@@ -751,11 +798,7 @@ function Sync-PostInstall {
     }
 
     if ($WithNim) {
-        Write-Host 'Installing Nim Language Server...' -ForegroundColor Cyan
-        & nimble install -g nimlangserver
-        if ($LASTEXITCODE -ne 0) {
-            throw "nimble failed to install nls with exit code $LASTEXITCODE."
-        }
+        Install-NimLangServer
     }
 
     Register-UserProfile
@@ -772,6 +815,13 @@ try {
     }
 
     . $activatePath
+
+    if ($WithNim -and -not $WithZig) {
+        Write-Host (
+            'Enabling -WithZig (required as C/C++ compiler for Nim).'
+        ) -ForegroundColor Cyan
+        $WithZig = $true
+    }
 
     Install-Uv -Version $UvVersion
     Install-Git -Version $GitVersion
